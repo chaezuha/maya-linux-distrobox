@@ -7,7 +7,10 @@ cd "$(dirname "$0")/.."
 
 step() { echo; echo "== $*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
-box() { distrobox enter maya -- "$@" </dev/null; }
+# Time limits, so a hang fails with the container's log instead of blocking the job
+limit() { timeout -k 10 "$@" </dev/null || { local s=$?; [ "$s" -lt 124 ] || echo "TIMED OUT: $*" >&2; return "$s"; }; }
+# --no-tty as for the app icon: distrobox 2.0 otherwise fakes a terminal for --init containers
+box() { limit 300 distrobox enter --no-tty maya -- "$@"; }
 
 # Print the README code block that follows <!-- ci:NAME -->
 readme_block() {
@@ -26,12 +29,24 @@ podman container exists maya && fail 'a container named "maya" already exists'
 T=$(mktemp -d /tmp/maya-ci.XXXXXX)  # /tmp is shared with the container
 cookie=/run/user/$(id -u)/xauth_ci
 xvfb=
-trap '[ -z "$xvfb" ] || kill "$xvfb"; rm -rf "$T" "$cookie"' EXIT
+cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then
+    echo; echo "== Failed (exit code $status). Container state, processes and log:"
+    timeout -k 5 20 podman ps -a || true
+    timeout -k 5 20 podman top maya || true
+    timeout -k 5 20 podman logs --tail 80 maya || true
+  fi
+  [ -z "$xvfb" ] || kill "$xvfb" || true
+  rm -rf "$T" "$cookie"
+}
+trap cleanup EXIT
 
 step "README step 2: create the container"
-readme_block create >"$T/create.sh"
+# Leave out the block's last line: it opens a shell, which waits for input forever on 2.0
+readme_block create | grep -vx 'distrobox enter maya' >"$T/create.sh"
 readme_block deps >"$T/deps.sh"
-bash -e "$T/create.sh" </dev/null
+limit 300 bash -e "$T/create.sh"
 state=$(box systemctl is-system-running | tr -d '\r' || true)
 echo "systemd: $state"
 case $state in *running* | *degraded* | *starting*) ;; *) fail "systemd isn't running in the container" ;; esac

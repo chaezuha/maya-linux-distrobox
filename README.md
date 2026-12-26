@@ -218,10 +218,10 @@ From now on, start Maya from a host terminal with `distrobox enter maya -- maya-
 # Inside the container
 sudo cp /usr/autodesk/maya2027/desktop/Autodesk-Maya.desktop /usr/share/applications/maya2027.desktop
 sudo sed -i 's|^Exec=.*|Exec=/usr/local/bin/maya-launch %F|' /usr/share/applications/maya2027.desktop
-distrobox-export --app /usr/share/applications/maya2027.desktop
+distrobox-export --app /usr/share/applications/maya2027.desktop --enter-flags "--no-tty"
 ```
 
-If the desktop file isn't at that path, find it with `rpm -ql $(rpm -qa | grep -i '^Maya') | grep desktop`.
+`--no-tty` lets `maya-launch` see that it has no terminal and write its log on distrobox 2.0. If the desktop file isn't at that path, find it with `rpm -ql $(rpm -qa | grep -i '^Maya') | grep desktop`.
 
 **`maya-launch` command.** This puts it in your real home's `~/.local/bin`:
 
