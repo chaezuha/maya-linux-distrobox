@@ -53,5 +53,5 @@ jobs:
           # The latest installer can install older versions too
           curl -fsSLo /tmp/install-distrobox "https://raw.githubusercontent.com/89luca89/distrobox/$latest/install"
           sudo sh /tmp/install-distrobox --prefix /usr/local --version "$VERSION"
-          distrobox version
+          distrobox --version
       - run: tests/container.sh
