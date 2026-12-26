@@ -1,0 +1,57 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, to catch changes in Rocky, EPEL and distrobox
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  script:
+    name: maya-launch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck maya-launch tests/*.sh
+      - run: tests/maya-launch.sh dash
+      - run: tests/maya-launch.sh bash
+
+  # Everything in the guide that doesn't need the Maya installer, an Autodesk account or a GPU
+  container:
+    name: container (distrobox ${{ matrix.distrobox }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        distrobox: ["1.8.2.6", latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install podman, Xvfb and distrobox
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.distrobox }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman xvfb xauth
+          latest=$(gh api repos/89luca89/distrobox/releases/latest --jq .tag_name)
+          [ "$VERSION" != latest ] || VERSION=$latest
+          # The latest installer can install older versions too
+          curl -fsSLo /tmp/install-distrobox "https://raw.githubusercontent.com/89luca89/distrobox/$latest/install"
+          sudo sh /tmp/install-distrobox --prefix /usr/local --version "$VERSION"
+          distrobox version
+      - run: tests/container.sh

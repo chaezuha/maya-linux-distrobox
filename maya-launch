@@ -1,6 +1,6 @@
 #!/bin/sh
 # maya-launch: start Autodesk Maya inside the Rocky Linux 9 distrobox.
-# Automates README steps 4 and 9: refreshes the X cookie, hides Wayland, sets the locale.
+# Refreshes the X cookie, hides Wayland and sets the locale (README step 7).
 # Install inside the container:  sudo install -m 755 maya-launch /usr/local/bin/
 # Options:  XAUTHORITY=<cookie file> maya-launch,  MAYA_VERSION=2026 maya-launch
 # Exit codes: 1 = no working X cookie, 2 = setup error.
@@ -59,14 +59,14 @@ done
 # Last resort: the cookie saved by an earlier launch this session
 if [ "$status" -ne 0 ] && ! XAUTHORITY="$AUTH" xhost >/dev/null 2>&1; then
   echo "maya-launch: no X cookie found that opens $DISPLAY" >&2
-  echo "  Do README step 4 by hand, or run: XAUTHORITY=<cookie file> maya-launch" >&2
+  echo "  Run XAUTHORITY=<cookie file> maya-launch, or see \"X cookie by hand\" in the README" >&2
   exit 1
 fi
 export XAUTHORITY="$AUTH"
 # Until logout, this grant also lets any cookie pass the test above; harmless for launching
 xhost +si:localuser:"$(id -un)" >/dev/null || echo "maya-launch: warning: xhost +si:localuser failed" >&2
 
-# Optional legacy X fonts (README step 8), added once per login
+# Optional legacy X fonts (README step 9), added once per login
 if [ -d "$HOME/x11fonts" ] && ! xset q 2>/dev/null | grep -qF "$HOME/x11fonts"; then
   xset +fp "$HOME/x11fonts/75dpi,$HOME/x11fonts/100dpi" 2>/dev/null
   xset fp rehash 2>/dev/null
@@ -83,7 +83,13 @@ export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 # Container just started (app icon): give the licensing service up to 15 s to come up
 if systemctl is-enabled --quiet adsklicensing 2>/dev/null; then
   i=0
-  until systemctl is-active --quiet adsklicensing 2>/dev/null || [ "$((i += 1))" -gt 15 ]; do sleep 1; done
+  until systemctl is-active --quiet adsklicensing 2>/dev/null; do
+    if [ "$((i += 1))" -gt 15 ]; then
+      echo "maya-launch: warning: licensing service isn't running; check: systemctl status adsklicensing" >&2
+      break
+    fi
+    sleep 1
+  done
 fi
 
 exec "/usr/autodesk/maya${MAYA_VERSION:-2027}/bin/maya" "$@"
